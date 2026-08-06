@@ -22,7 +22,7 @@ external/local model, and only when you ask it something.
 - **Tap-to-define.** Chinese is segmented by longest-match against CC-CEDICT; tap
   a word to see pinyin + definitions, pick a narrower segmentation, hear it, or
   save it. Other languages use whitespace tokenizing (the AI covers definitions).
-- **AI assistant — pluggable.** Gemini (free tier), Claude, OpenAI, or local
+- **AI assistant — pluggable.** Gemini, Claude, OpenAI, or local
   **Ollama** (free/private), chosen in Settings. Explain / translate / grammar /
   vocabulary / "recap so far".
 - **Spoiler-aware context (RAG-lite).** The AI draws on the book, but in
@@ -46,8 +46,7 @@ npm run dev       # open the printed URL (also reachable from a phone on your LA
 
 Then open the app, tap the book, and start reading. To use the AI, open
 **Settings → AI assistant**, pick a provider, and (for Gemini/Claude/OpenAI) paste an API
-key — it's stored only in your browser. For a free hosted option, select Gemini
-and create a key in Google AI Studio. For a free/offline option, install
+key — it's stored only in your browser. For a free/offline option, install
 [Ollama](https://ollama.com), `ollama pull qwen2.5`, and select **Ollama**.
 
 ## Sample books

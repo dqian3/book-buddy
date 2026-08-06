@@ -15,7 +15,7 @@ type Tab = "general" | "advanced";
 
 const PROVIDERS: { id: ProviderId | ""; label: string }[] = [
   { id: "", label: "None" },
-  { id: "gemini", label: "Gemini (free tier)" },
+  { id: "gemini", label: "Gemini" },
   { id: "claude", label: "Claude" },
   { id: "openai", label: "OpenAI" },
   { id: "ollama", label: "Ollama (local)" },
@@ -135,7 +135,6 @@ export function Settings() {
           <>
             <Field label="Gemini API key" type="password" value={s.providerConfig.gemini.apiKey} onChange={(v) => s.setProviderConfig("gemini", { apiKey: v })} placeholder="AI…" />
             <Field label="Model" value={s.providerConfig.gemini.model} onChange={(v) => s.setProviderConfig("gemini", { model: v })} placeholder={DEFAULT_MODELS.gemini} />
-            <p className="text-xs text-slate-400">The Gemini API has a free tier. Limits vary by model and project; the assistant will report when a limit is reached.</p>
           </>
         )}
         {s.provider === "claude" && (
