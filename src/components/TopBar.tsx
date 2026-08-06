@@ -3,9 +3,10 @@ import { useReader, type Panel } from "../state/reader";
 import { startReadThrough } from "../lib/tts/readAloud";
 import { IconButton } from "./common/ui";
 import { IconBook, IconBookmark, IconSparkles, IconGear, IconBookOpen, IconSpeaker, IconMore } from "./Icons";
+import { navigate } from "../lib/navigation";
 
 export function TopBar() {
-  const { book, sectionIndex, setPanel, close, panel } = useReader();
+  const { book, sectionIndex, setPanel, panel } = useReader();
   const ttsPlaying = useReader((s) => s.ttsPlaying);
   const section = book?.sections[sectionIndex];
   // Every toolbar button toggles its panel: clicking it again collapses it.
@@ -41,9 +42,20 @@ export function TopBar() {
 
   return (
     <header className="safe-top relative z-30 flex items-center gap-1 border-b border-slate-200 bg-white/90 px-2 py-1.5 backdrop-blur dark:border-slate-700 dark:bg-slate-900/90">
-      <IconButton onClick={close} label="Library">
+      <a
+        href="/"
+        onClick={(event) => {
+          if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            navigate("/");
+          }
+        }}
+        aria-label="Library home"
+        title="Library home"
+        className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-sky-100 hover:text-sky-700 focus-visible:bg-sky-100 focus-visible:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-slate-300 dark:hover:bg-sky-500/20 dark:hover:text-sky-300 dark:focus-visible:bg-sky-500/20 dark:focus-visible:text-sky-300"
+      >
         <IconBook className="h-5 w-5" />
-      </IconButton>
+      </a>
 
       <button
         onClick={() => toggle("toc")}

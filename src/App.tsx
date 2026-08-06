@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useReader } from "./state/reader";
-import { useLibrary } from "./state/library";
 import { useSettings } from "./state/settings";
+import { bookIdFromPath, navigate } from "./lib/navigation";
 import { useThemeEffect, Spinner } from "./components/common/ui";
 import { Library } from "./components/Library";
 import { Reader } from "./components/Reader";
@@ -23,11 +23,21 @@ export default function App() {
   const close = useReader((s) => s.close);
   useThemeEffect(theme);
 
-  // Resume into the last-opened book on load.
+  // The URL is the source of truth, so home and every book can be linked to
+  // directly and browser back/forward navigation works as expected.
   useEffect(() => {
-    const last = useLibrary.getState().currentBookId;
-    if (last) open(last);
-  }, [open]);
+    const syncRoute = () => {
+      const bookId = bookIdFromPath();
+      if (bookId) {
+        if (useReader.getState().book?.id !== bookId || useReader.getState().status !== "ready") void open(bookId);
+      } else {
+        close();
+      }
+    };
+    syncRoute();
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, [open, close]);
 
   return (
     <div className="flex h-full flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -59,7 +69,18 @@ export default function App() {
         <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
           <p className="text-red-600 dark:text-red-400">Couldn’t open the book.</p>
           <p className="max-w-md text-sm text-slate-500">{error}</p>
-          <button onClick={close} className="rounded-lg bg-sky-600 px-4 py-2 text-sm text-white">Back to library</button>
+          <a
+            href="/"
+            onClick={(event) => {
+              if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault();
+                navigate("/");
+              }
+            }}
+            className="rounded-lg bg-sky-600 px-4 py-2 text-sm text-white hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+          >
+            Back to library
+          </a>
         </div>
       ) : (
         <main className="min-h-0 flex-1 overflow-y-auto">
