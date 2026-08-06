@@ -42,6 +42,6 @@ export const useLibrary = create<LibraryState>()(
         }),
       removeVocab: (id) => set((s) => ({ vocab: s.vocab.filter((v) => v.id !== id) })),
     }),
-    { name: "bbb-library" }
+    { name: "bb-library" }
   )
 );

@@ -2,18 +2,20 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { DEFAULT_SYSTEM_TEMPLATE, type ExplainIn } from "../lib/ai/prompts";
 
-export type ProviderId = "claude" | "openai" | "ollama";
+export type ProviderId = "gemini" | "claude" | "openai" | "ollama";
 export type ThemePref = "light" | "dark" | "system";
 export type TtsEngine = "browser" | "openai";
 export type ReadingMode = "scroll" | "page" | "double";
 
 export interface ProviderConfig {
+  gemini: { apiKey: string; model: string };
   claude: { apiKey: string; model: string };
   openai: { apiKey: string; model: string; baseUrl: string };
   ollama: { baseUrl: string; model: string };
 }
 
 export const DEFAULT_MODELS = {
+  gemini: "gemini-3.6-flash",
   claude: "claude-sonnet-4-6",
   openai: "gpt-4o",
   ollama: "qwen2.5",
@@ -65,6 +67,7 @@ export const useSettings = create<SettingsState>()(
       spoilerFree: true,
       provider: "",
       providerConfig: {
+        gemini: { apiKey: "", model: DEFAULT_MODELS.gemini },
         claude: { apiKey: "", model: DEFAULT_MODELS.claude },
         openai: { apiKey: "", model: DEFAULT_MODELS.openai, baseUrl: "https://api.openai.com/v1" },
         ollama: { baseUrl: "http://localhost:11434", model: DEFAULT_MODELS.ollama },
@@ -80,6 +83,6 @@ export const useSettings = create<SettingsState>()(
         })),
       resetPrompt: () => set({ systemTemplate: DEFAULT_SYSTEM_TEMPLATE }),
     }),
-    { name: "bbb-settings" }
+    { name: "bb-settings" }
   )
 );

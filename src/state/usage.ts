@@ -7,7 +7,7 @@ import { persist } from "zustand/middleware";
 // retroactively. Keyed by `${provider}:${model}`.
 
 export interface UsageEntry {
-  provider: string; // "claude" | "openai" | "ollama" | "openai-tts"
+  provider: string; // "gemini" | "claude" | "openai" | "ollama" | "openai-tts"
   model: string;
   kind: "chat" | "tts";
   calls: number;
@@ -50,6 +50,6 @@ export const useUsage = create<UsageState>()(
         }),
       reset: () => set({ entries: {} }),
     }),
-    { name: "bbb-usage" }
+    { name: "bb-usage" }
   )
 );

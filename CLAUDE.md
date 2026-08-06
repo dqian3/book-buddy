@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Babel Book Buddy is a **static, backend-less** React reading app for foreign/archaic
+Book Buddy is a **static, backend-less** React reading app for foreign/archaic
 books: tap-to-define dictionary, pluggable AI assistant, spoiler-aware retrieval, and
 free browser text-to-speech. All user data (settings, progress, bookmarks, saved
 words, chat, API keys) lives **only in the browser**. The dictionary, tokenizing,
@@ -102,7 +102,7 @@ it into the `createProvider` switch + the settings UI.
 
 - `reader.ts` — **not persisted**; the live session (open book, sections, services,
   active lookup, selection, TTS, which `panel` is open).
-- `settings.ts` (`bbb-settings`), `chat.ts` (`bbb-chat`), `library.ts` — persisted to
+- `settings.ts` (`bb-settings`), `chat.ts` (`bb-chat`), `library.ts` (`bb-library`) — persisted to
   **localStorage** via zustand's `persist`.
 - IndexedDB (`lib/storage/db.ts`) is used **only** for the one payload too big for
   localStorage: the parsed dictionary. Everything else is localStorage.

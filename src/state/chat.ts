@@ -134,27 +134,6 @@ export const useChat = create<ChatState>()(
           };
         }),
     }),
-    {
-      name: "bbb-chat",
-      version: 1,
-      // Old shape stored a single message list per book under `sessions`.
-      migrate: (persisted: unknown, version: number) => {
-        const state = persisted as { sessions?: Record<string, ChatMessage[]> } & Partial<ChatState>;
-        if (version === 0 && state?.sessions) {
-          const conversations: Record<string, Conversation[]> = {};
-          const activeId: Record<string, string | undefined> = {};
-          const now = Date.now();
-          for (const [bookId, messages] of Object.entries(state.sessions)) {
-            if (Array.isArray(messages) && messages.length) {
-              const id = uid();
-              conversations[bookId] = [{ id, title: titleFrom(messages), createdAt: now, updatedAt: now, messages }];
-              activeId[bookId] = id;
-            }
-          }
-          return { conversations, activeId } as Partial<ChatState>;
-        }
-        return state;
-      },
-    }
+    { name: "bb-chat" }
   )
 );

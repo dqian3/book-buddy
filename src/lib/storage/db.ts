@@ -5,7 +5,7 @@ import { openDB, type IDBPDatabase } from "idb";
 // Small reactive state (settings, progress, bookmarks, vocab, chat) lives in
 // localStorage via the zustand stores.
 
-const DB_NAME = "babel-book-buddy";
+const DB_NAME = "book-buddy";
 const STORE = "kv";
 const TTS_STORE = "tts"; // cached OpenAI speech clips (Blobs), keyed by model:voice:hash
 

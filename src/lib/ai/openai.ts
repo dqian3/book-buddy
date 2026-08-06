@@ -42,11 +42,14 @@ function toOpenAIMessages(turn: ChatTurn): Array<Record<string, unknown>> {
   return [msg];
 }
 
-export function createOpenAIProvider(cfg: { apiKey: string; model: string; baseUrl: string }): AIProvider {
+export function createOpenAIProvider(
+  cfg: { apiKey: string; model: string; baseUrl: string },
+  identity: { id: string; label: string } = { id: "openai", label: "OpenAI" }
+): AIProvider {
   const base = cfg.baseUrl.replace(/\/$/, "");
   return {
-    id: "openai",
-    label: "OpenAI",
+    id: identity.id,
+    label: identity.label,
     async chat({ system, messages, tools, signal, onToken }: ChatRequest): Promise<ChatResult> {
       const apiMessages: Array<Record<string, unknown>> = [{ role: "system", content: system }];
       for (const t of messages) apiMessages.push(...toOpenAIMessages(t));
@@ -73,7 +76,7 @@ export function createOpenAIProvider(cfg: { apiKey: string; model: string; baseU
             : {}),
         }),
       });
-      await ensureOk(res, "OpenAI");
+      await ensureOk(res, identity.label);
 
       // Tool-call deltas arrive piecewise indexed by `index` — accumulate name/
       // arguments per slot, finalize when the stream ends.

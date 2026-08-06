@@ -26,5 +26,12 @@ export async function ensureOk(res: Response, provider: string): Promise<void> {
   } catch {
     /* ignore */
   }
+  if (res.status === 429) {
+    const retryAfter = res.headers.get("retry-after");
+    const retryHint = retryAfter
+      ? ` Try again ${/^\d+$/.test(retryAfter) ? `in ${retryAfter} seconds` : `after ${retryAfter}`}.`
+      : " Try again shortly.";
+    throw new Error(`${provider} rate limit reached.${retryHint}`);
+  }
   throw new Error(`${provider} error (HTTP ${res.status}): ${detail.slice(0, 300)}`);
 }
