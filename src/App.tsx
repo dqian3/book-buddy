@@ -46,7 +46,12 @@ export default function App() {
           <TopBar />
           <div className="relative flex min-h-0 flex-1 overflow-hidden">
             <Toc />
-            <main className="min-h-0 flex-1">
+            {/* min-w-0: a flex item defaults to min-width:auto, so without this the
+                reader refuses to shrink below its content's min-content width — one
+                unbreakable run (a rule of em-dashes, a URL) in the open chapter
+                then makes the reader wider than the screen and the pages it lays
+                out run off the right edge. */}
+            <main className="min-h-0 min-w-0 flex-1">
               <Reader />
             </main>
             <BookmarksPanel />

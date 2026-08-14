@@ -23,14 +23,23 @@ import { IconChevronLeft, IconChevronRight } from "./Icons";
 // paged mode stays paged even when squeezed — e.g. a side panel is open.
 const MAX_COL = 672;
 const MIN_PAD = 24;
+// Width of the edge tap zones. They're only shown when the page margin is at
+// least this wide; otherwise they'd sit on top of the text (see PageControls).
+const EDGE_ZONE = 56;
 
 interface PageGeo {
   colW: number;
   gap: number;
   pad: number;
   stride: number;
+  /** Margins wide enough to hold the edge tap zones without covering text. */
+  edgeTaps: boolean;
 }
 
+/** `containerW` must be the *fractional* width (getBoundingClientRect, not
+ *  clientWidth): the column advance the browser lays out is fractional too, so
+ *  rounding here would make every flip drift by the difference — after a few
+ *  dozen pages the text visibly slides off the page. */
 function pageGeometry(containerW: number, mode: "scroll" | "page" | "double"): PageGeo | null {
   if (mode === "scroll" || !containerW) return null;
   if (mode === "double") {
@@ -38,12 +47,12 @@ function pageGeometry(containerW: number, mode: "scroll" | "page" | "double"): P
     // pair centered and makes two columns advance exactly one container width.
     const colW = Math.max(1, Math.min(MAX_COL, (containerW - 2 * MIN_PAD) / 2));
     const gap = Math.max(0, containerW / 2 - colW);
-    return { colW, gap, pad: gap / 2, stride: containerW };
+    return { colW, gap, pad: gap / 2, stride: containerW, edgeTaps: gap / 2 >= EDGE_ZONE };
   }
   // One centered column; the gap is the surrounding whitespace.
   const colW = Math.max(1, Math.min(MAX_COL, containerW - 2 * MIN_PAD));
   const gap = Math.max(0, containerW - colW);
-  return { colW, gap, pad: gap / 2, stride: containerW };
+  return { colW, gap, pad: gap / 2, stride: containerW, edgeTaps: gap / 2 >= EDGE_ZONE };
 }
 
 export function Reader() {
@@ -114,12 +123,25 @@ export function Reader() {
   useLayoutEffect(() => {
     const c = scrollRef.current;
     if (!c) return;
-    const measure = () => setGeo(pageGeometry(c.clientWidth, mode));
+    const measure = () => setGeo(pageGeometry(c.getBoundingClientRect().width, mode));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(c);
     return () => ro.disconnect();
   }, [mode]);
+
+  // Index of this section's last page. The track lays its columns out wider than
+  // the viewport, and every page is exactly one stride wide, so its scrollWidth
+  // (transform-invariant) is the page count — bar the trailing side padding,
+  // which the rounding absorbs.
+  const lastPage = useCallback(
+    (g: PageGeo | null = geo) => {
+      const t = trackRef.current;
+      if (!t || !g) return 0;
+      return Math.max(0, Math.round(t.scrollWidth / g.stride) - 1);
+    },
+    [geo]
+  );
 
   // Once columns are laid out (after geo / section / font settle), the total
   // scrollable width tells us how many pages this section spans. A reflow —
@@ -129,12 +151,9 @@ export function Reader() {
   // raw page index. On a section change the resume effect runs afterward and
   // takes over the scroll position.
   useLayoutEffect(() => {
-    const c = scrollRef.current;
     const t = trackRef.current;
-    if (!c || !t || !geo) return;
-    // The track lays its columns out wider than the viewport; its scrollWidth
-    // (transform-invariant) tells us how many pages the section spans.
-    const max = Math.max(0, Math.round((t.scrollWidth - c.clientWidth) / geo.stride));
+    if (!t || !geo) return;
+    const max = lastPage();
     const anchor = blockEls.current.get(section?.blocks[anchorRef.current]?.id ?? "");
     const page = Math.min(anchor ? pageOfEl(anchor) : pageRef.current, max);
     pageRef.current = page;
@@ -142,7 +161,7 @@ export function Reader() {
     setAnimate(false); // a reflow re-anchor should snap, not slide
     setPg((p) => (p.page === page && p.max === max ? p : { page, max }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geo, section, fontScale]);
+  }, [geo, section, fontScale, lastPage]);
 
   // Index of the block that *starts* at (or just after) a given content offset —
   // the block at the top of that page. Measured against the track (transform-
@@ -168,11 +187,13 @@ export function Reader() {
   // Which page a block element sits on. Measured relative to the track, so the
   // current transform cancels out.
   const pageOfEl = useCallback(
-    (el: HTMLElement) => {
+    (el: HTMLElement, g: PageGeo | null = geo) => {
       const t = trackRef.current;
-      if (!t || !geo) return 0;
+      if (!t || !g) return 0;
       const left = el.getBoundingClientRect().left - t.getBoundingClientRect().left;
-      return Math.max(0, Math.floor(left / geo.stride));
+      // +1px: rects are reported to the nearest 1/64px, so a block sitting exactly
+      // on a column boundary must not floor onto the previous page.
+      return Math.max(0, Math.floor((left + 1) / g.stride));
     },
     [geo]
   );
@@ -236,12 +257,21 @@ export function Reader() {
     if (!paged) return;
     const c = scrollRef.current;
     if (!c) return;
-    let sx = 0, sy = 0, st = 0, swiping = false, decided = false;
+    let sx = 0, sy = 0, st = 0, swiping = false, decided = false, selecting = false;
+    // True while the browser owns the gesture as a text selection: either one was
+    // already on screen (the user is dragging a handle to adjust it) or a
+    // long-press just started one. Swiping must keep its hands off — calling
+    // preventDefault would stop the selection from following the finger, which is
+    // why an adjusted selection used to stay stuck at its initial range.
+    const isSelecting = () => !(window.getSelection()?.isCollapsed ?? true);
     const onStart = (e: TouchEvent) => {
       const t = e.touches[0];
       sx = t.clientX; sy = t.clientY; st = e.timeStamp; swiping = false; decided = false;
+      selecting = isSelecting();
     };
     const onMove = (e: TouchEvent) => {
+      if (selecting) return;
+      if (!swiping && isSelecting()) { selecting = true; return; }
       const t = e.touches[0];
       const dx = t.clientX - sx, dy = t.clientY - sy;
       if (!decided && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
@@ -251,7 +281,7 @@ export function Reader() {
       if (swiping) e.preventDefault(); // suppress selection/native scroll
     };
     const onEnd = (e: TouchEvent) => {
-      if (!swiping) return;
+      if (selecting || !swiping) return;
       const t = e.changedTouches[0];
       const dx = t.clientX - sx;
       const dt = Math.max(1, e.timeStamp - st);
@@ -369,7 +399,13 @@ export function Reader() {
       // word here would wipe it out.
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed && sel.toString().trim()) return;
-      if (useReader.getState().selection) return;
+      // The stored highlight only blocks the tap that *ends* its own drag. A tap
+      // any later means the user is done with it: drop the highlight and define
+      // the word, instead of making them dismiss it first.
+      if (useReader.getState().selection) {
+        if (performance.now() - selectedAtRef.current < 500) return;
+        useReader.getState().setSelection(null);
+      }
 
       const target = (e.target as HTMLElement).closest<HTMLElement>("[data-block-index]");
       if (!target) {
@@ -413,6 +449,10 @@ export function Reader() {
   );
 
   // --- Selection -----------------------------------------------------------
+  // When the last highlight was captured, so a tap can tell "the drag that just
+  // made this selection" from "a tap long after it" (see onClick).
+  const selectedAtRef = useRef(0);
+
   const onSelectionEnd = useCallback(() => {
     const sel = window.getSelection();
     const raw = sel?.toString() ?? "";
@@ -429,11 +469,30 @@ export function Reader() {
       const blockIndex = startEl ? Number(startEl.dataset.blockIndex) : 0;
       const offset = startEl ? charIndexOfNode(startEl, range.startContainer, range.startOffset) ?? 0 : 0;
       const start = offset + (raw.length - raw.trimStart().length); // skip trimmed leading space
+      selectedAtRef.current = performance.now();
       useReader.getState().setSelection({ text, sectionIndex, blockIndex, start });
     } else {
       useReader.getState().setSelection(null);
     }
   }, [sectionIndex]);
+
+  // The selection handles a phone shows are browser UI, not DOM: dragging them to
+  // widen a highlight fires no pointer event on the reader, so touch/mouse events
+  // alone would keep whatever the initial gesture selected. `selectionchange`
+  // catches every adjustment (and the collapse when the highlight is dismissed);
+  // the debounce keeps a drag from rebuilding the state on every frame.
+  useEffect(() => {
+    let timer = 0;
+    const onChange = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(onSelectionEnd, 120);
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => {
+      document.removeEventListener("selectionchange", onChange);
+      clearTimeout(timer);
+    };
+  }, [onSelectionEnd]);
 
   // Stop reading when leaving the section/book.
   useEffect(() => () => stopReadAloud(), [sectionIndex]);
@@ -474,16 +533,24 @@ export function Reader() {
     setAnimate(false); // resume/section change jumps into place, never slides
     const apply = () => {
       const c = scrollRef.current;
-      const t = trackRef.current;
       const el = target != null ? blockEls.current.get(section?.blocks[target]?.id ?? "") : null;
-      if (geo) {
+      // On the first pass after a reload this effect runs before `geo` state has
+      // landed, so measure directly: taking the scroll-mode branch here would
+      // scroll the container to the resume block and leave that offset behind on
+      // a box that paged mode positions with a transform instead.
+      const g = geo ?? (c ? pageGeometry(c.getBoundingClientRect().width, mode) : null);
+      if (g) {
+        // Paged mode never scrolls the container; a leftover offset (a fallback
+        // pass, or the browser restoring one across a reload) would shift every
+        // page by an amount the transform can't account for.
+        if (c && (c.scrollLeft || c.scrollTop)) c.scrollTo({ left: 0, top: 0 });
         // Crossing backwards lands on the section's last page; otherwise on the
         // page holding the resume/jump target (its first page by default).
-        const max = t ? Math.max(0, Math.round((t.scrollWidth - (c?.clientWidth ?? 0)) / geo.stride)) : 0;
-        const page = pendingEndRef.current ? max : el ? pageOfEl(el) : 0;
+        const max = lastPage(g);
+        const page = pendingEndRef.current ? max : el ? pageOfEl(el, g) : 0;
         pageRef.current = page;
         maxRef.current = max;
-        anchorRef.current = pendingEndRef.current ? pageStartBlock(page * geo.stride) : target ?? 0;
+        anchorRef.current = pendingEndRef.current ? pageStartBlock(page * g.stride) : target ?? 0;
         setPg((p) => (p.page === page && p.max === max ? p : { page, max }));
         return;
       }
@@ -550,10 +617,19 @@ export function Reader() {
   useEffect(() => {
     const root = scrollRef.current;
     if (!root) return;
-    const onScroll = () => { if (useReader.getState().active) setActive(null); clearHover(); };
+    const onScroll = () => {
+      // Paged mode positions the text with a transform and never scrolls this box,
+      // so any offset here is something else's doing — the browser restoring a
+      // scroll position across a reload is the common one. Left alone it shifts
+      // every page by an amount the transform can't account for, which reads as
+      // "the dimensions are wrong and the text runs off the edge".
+      if (geo && (root.scrollLeft || root.scrollTop)) root.scrollTo({ left: 0, top: 0 });
+      if (useReader.getState().active) setActive(null);
+      clearHover();
+    };
     root.addEventListener("scroll", onScroll, { passive: true });
     return () => root.removeEventListener("scroll", onScroll);
-  }, [setActive, clearHover]);
+  }, [geo, setActive, clearHover]);
 
   // A *stable* ref callback per block id. Returning a fresh function each render
   // would make React detach + re-attach every block ref on every re-render; the
@@ -610,7 +686,12 @@ export function Reader() {
           <ActiveWordHighlight blockEls={blockEls} trackRef={trackRef} />
           <article
             data-testid="reader"
-            className={`font-reading text-slate-800 dark:text-slate-200 ${
+            // overflow-wrap:anywhere — an unbreakable run (a rule of em-dashes, a
+            // URL, a long Latin token in a CJK book) is otherwise laid out wider
+            // than the column and spills over the top of the following page.
+            // `anywhere` rather than `break-word` because only `anywhere` also
+            // lowers the min-content width, which is what sizes the flex layout.
+            className={`[overflow-wrap:anywhere] font-reading text-slate-800 dark:text-slate-200 ${
               geo ? "h-full" : "mx-auto max-w-2xl px-5 py-6"
             }`}
             style={
@@ -619,7 +700,9 @@ export function Reader() {
                     ...fontStyle,
                     height: "100%",
                     boxSizing: "border-box",
-                    padding: `24px ${geo.pad}px`,
+                    // Extra bottom room for the page controls when they sit under
+                    // the text instead of in the side margins.
+                    padding: `24px ${geo.pad}px ${geo.edgeTaps ? 24 : 52}px`,
                     columnWidth: geo.colW || undefined,
                     columnGap: geo.gap,
                     columnFill: "auto",
@@ -657,6 +740,7 @@ export function Reader() {
         <PageControls
           page={pg.page}
           max={pg.max}
+          edgeTaps={geo.edgeTaps}
           canPrev={pg.page > 0 || sectionIndex > 0}
           canNext={pg.page < pg.max || sectionIndex < book.sections.length - 1}
           onPrev={() => flip(-1)}
@@ -709,10 +793,20 @@ function BlockView({
 }) {
   const ttsClass = isTts ? "tts-active" : "";
 
+  if (block.type === "rule") {
+    return (
+      <div ref={registerRef as never} data-block-index={index} className="my-6 flex justify-center">
+        <hr className="w-24 border-t border-slate-300 dark:border-slate-600" />
+      </div>
+    );
+  }
+
   if (block.type === "image") {
     return (
       <figure ref={registerRef as never} data-block-index={index} className="my-5 text-center">
-        <img src={assetUrl(bookId, block.src!)} alt={block.alt ?? ""} className="mx-auto max-h-[70vh] rounded" />
+        {/* max-w-full: an image can't be broken across lines, so without a width
+            cap a wide one overflows its column onto the next page. */}
+        <img src={assetUrl(bookId, block.src!)} alt={block.alt ?? ""} className="mx-auto max-h-[70vh] max-w-full rounded" />
         {block.alt && <figcaption className="mt-1 text-sm text-slate-500">{block.alt}</figcaption>}
       </figure>
     );
@@ -841,12 +935,16 @@ interface HoverInfo {
   rect: DOMRect;
 }
 
-/** Flip-through controls for paged mode: tappable edge zones (left/right), a
- *  page indicator, and a scrubber to skip to any page. Rendered outside the
- *  scroller so they stay put. */
+/** Flip-through controls for paged mode: a page indicator, a scrubber to skip to
+ *  any page, and either tappable edge zones or explicit buttons in the bottom
+ *  bar. The edge zones are only used when the page margins are wide enough to
+ *  hold them — on a phone they'd cover the first and last characters of every
+ *  line, so tapping a word there would flip the page instead of defining it.
+ *  Rendered outside the scroller so they stay put. */
 function PageControls({
   page,
   max,
+  edgeTaps,
   canPrev,
   canNext,
   onPrev,
@@ -855,6 +953,7 @@ function PageControls({
 }: {
   page: number;
   max: number;
+  edgeTaps: boolean;
   canPrev: boolean;
   canNext: boolean;
   onPrev: () => void;
@@ -863,23 +962,36 @@ function PageControls({
 }) {
   return (
     <>
-      <button
-        aria-label="Previous page"
-        disabled={!canPrev}
-        onClick={onPrev}
-        className="group absolute inset-y-0 left-0 flex w-12 items-center justify-center text-slate-400 disabled:opacity-0 sm:w-14"
+      {edgeTaps && (
+        <>
+          <button
+            aria-label="Previous page"
+            disabled={!canPrev}
+            onClick={onPrev}
+            className="group absolute inset-y-0 left-0 flex w-14 items-center justify-center text-slate-400 disabled:opacity-0"
+          >
+            <IconChevronLeft className="h-6 w-6 opacity-40 transition-opacity group-hover:opacity-100" />
+          </button>
+          <button
+            aria-label="Next page"
+            disabled={!canNext}
+            onClick={onNext}
+            className="group absolute inset-y-0 right-0 flex w-14 items-center justify-center text-slate-400 disabled:opacity-0"
+          >
+            <IconChevronRight className="h-6 w-6 opacity-40 transition-opacity group-hover:opacity-100" />
+          </button>
+        </>
+      )}
+      <div
+        className={`absolute inset-x-0 bottom-1 flex items-center justify-center gap-2 ${
+          edgeTaps ? "px-16" : "px-2"
+        }`}
       >
-        <IconChevronLeft className="h-6 w-6 opacity-40 transition-opacity group-hover:opacity-100" />
-      </button>
-      <button
-        aria-label="Next page"
-        disabled={!canNext}
-        onClick={onNext}
-        className="group absolute inset-y-0 right-0 flex w-12 items-center justify-center text-slate-400 disabled:opacity-0 sm:w-14"
-      >
-        <IconChevronRight className="h-6 w-6 opacity-40 transition-opacity group-hover:opacity-100" />
-      </button>
-      <div className="absolute inset-x-0 bottom-1 flex items-center justify-center gap-2 px-16">
+        {!edgeTaps && (
+          <PageStep label="Previous page" disabled={!canPrev} onClick={onPrev}>
+            <IconChevronLeft className="h-5 w-5" />
+          </PageStep>
+        )}
         {max > 0 && (
           <input
             type="range"
@@ -894,8 +1006,38 @@ function PageControls({
         <span className="pointer-events-none text-xs tabular-nums text-slate-400 dark:text-slate-500">
           {page + 1} / {max + 1}
         </span>
+        {!edgeTaps && (
+          <PageStep label="Next page" disabled={!canNext} onClick={onNext}>
+            <IconChevronRight className="h-5 w-5" />
+          </PageStep>
+        )}
       </div>
     </>
+  );
+}
+
+/** A page-flip button in the bottom bar (used where the margins are too narrow
+ *  for edge tap zones). */
+function PageStep({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 enabled:active:bg-slate-200 disabled:opacity-25 dark:text-slate-400 dark:enabled:active:bg-slate-700"
+    >
+      {children}
+    </button>
   );
 }
 

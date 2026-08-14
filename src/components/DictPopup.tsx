@@ -5,6 +5,7 @@ import type { Position } from "../lib/book/model";
 import { useReader } from "../state/reader";
 import { useLibrary } from "../state/library";
 import { useSettings } from "../state/settings";
+import { useIsPhone } from "./common/ui";
 import { tts, speakOptionsFor } from "../lib/tts/speech";
 import { startReadThrough } from "../lib/tts/readAloud";
 import { IconPlus, IconSpeaker, IconPlay } from "./Icons";
@@ -38,6 +39,10 @@ export function DictPopup({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  // On a phone there's no room to float a box beside a word without clipping it
+  // against a screen edge, so the popup becomes a full-width sheet above the
+  // bottom bars instead of being anchored to the word.
+  const phone = useIsPhone();
   const dictionary = useReader((s) => s.services?.dictionary ?? null);
   const book = useReader((s) => s.book);
   const setActive = useReader((s) => s.setActive);
@@ -62,7 +67,7 @@ export function DictPopup({
   // the popup only extends away from the word.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || phone) return; // the sheet is placed by CSS — no anchor maths
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const vw = window.innerWidth;
@@ -73,7 +78,7 @@ export function DictPopup({
       ? Math.min(rect.bottom + 8, vh - h - 8)
       : Math.max(8, rect.top - h - 8);
     setPos({ left, top });
-  }, [rect, entries.length, chars.length, alternatives.length, persistent]);
+  }, [phone, rect, entries.length, chars.length, alternatives.length, persistent]);
 
   const save = () => {
     if (!book || !position) return;
@@ -91,10 +96,14 @@ export function DictPopup({
     <div
       ref={ref}
       data-testid="dict-popup"
-      style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, visibility: pos ? "visible" : "hidden" }}
-      className={`fixed z-30 w-max min-w-[14rem] max-w-[20rem] rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-xl dark:border-slate-700 dark:bg-slate-800 ${
-        persistent ? "" : "pointer-events-none"
-      }`}
+      style={
+        phone
+          ? { bottom: "calc(3.5rem + env(safe-area-inset-bottom))" }
+          : { left: pos?.left ?? -9999, top: pos?.top ?? -9999, visibility: pos ? "visible" : "hidden" }
+      }
+      className={`fixed z-30 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-xl dark:border-slate-700 dark:bg-slate-800 ${
+        phone ? "inset-x-2 max-h-[45vh] overflow-y-auto overscroll-contain" : "w-max min-w-[14rem] max-w-[20rem]"
+      } ${persistent ? "" : "pointer-events-none"}`}
       onClick={(e) => e.stopPropagation()}
     >
       <div className={`flex items-baseline gap-2 ${persistent ? "pr-14" : ""}`}>

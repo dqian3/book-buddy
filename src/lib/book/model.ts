@@ -3,11 +3,12 @@
 // citations are all format-agnostic. A position in a book is the pair
 // (sectionIndex, blockIndex), which gives stable anchors for everything.
 
-export type BlockType = "heading" | "paragraph" | "line" | "verse" | "image";
+export type BlockType = "heading" | "paragraph" | "line" | "verse" | "image" | "rule";
 
 export interface Block {
   /** Stable DOM/citation id, e.g. "s0b3" (section 0, block 3). */
   id: string;
+  /** `rule` is a scene break (a horizontal rule) and carries no text. */
   type: BlockType;
   /** Present for heading | paragraph | line | verse. */
   text?: string;

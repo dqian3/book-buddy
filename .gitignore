@@ -16,3 +16,8 @@ private_books
 scripts/profiles/book/
 
 .env
+
+# Per-book post-ingest fixups, same deal as the profiles above: each encodes one
+# (often non-public-domain) book's quirks and only makes sense on the machine
+# that has the source. See the ingest-book skill.
+scripts/books/

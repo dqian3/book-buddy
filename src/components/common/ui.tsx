@@ -1,5 +1,19 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { IconChevronLeft, IconChevronRight } from "../Icons";
+
+/** True on phone-width screens (Tailwind's `sm` breakpoint), so components can
+ *  swap a floating popup for a full-width sheet where there's no room to float. */
+export function useIsPhone(): boolean {
+  const [phone, setPhone] = useState(() => matchMedia("(max-width: 639px)").matches);
+  useEffect(() => {
+    const mq = matchMedia("(max-width: 639px)");
+    const apply = () => setPhone(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+  return phone;
+}
 
 export function IconButton({
   onClick,
@@ -73,7 +87,7 @@ export function Panel({
         </IconButton>
       </header>
       <div className="flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
-      {footer && <div className="border-t border-slate-200 p-3 dark:border-slate-700">{footer}</div>}
+      {footer && <div className="safe-p-3 border-t border-slate-200 dark:border-slate-700">{footer}</div>}
     </aside>
   );
 }
