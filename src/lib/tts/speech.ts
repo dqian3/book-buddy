@@ -82,6 +82,7 @@ class Tts {
   private audio: HTMLAudioElement | null = null; // active openai playback
   private audioUrl: string | null = null;
   private fetchAbort: AbortController | null = null;
+  private paused = false; // so a clip that starts while paused waits for resume()
 
   isSupported() {
     return this.supported;
@@ -217,7 +218,13 @@ class Tts {
       });
       if (!res.ok) {
         const detail = await res.text().catch(() => "");
-        throw new Error(`OpenAI TTS ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`);
+        let message = detail.slice(0, 200);
+        try {
+          message = JSON.parse(detail).error?.message ?? message;
+        } catch {
+          /* not JSON */
+        }
+        throw new Error(`OpenAI TTS error (HTTP ${res.status})${message ? `: ${message}` : ""}`);
       }
       const blob = await res.blob();
       handlers.onUsage?.(text.length); // only billed on a cache miss
@@ -265,19 +272,22 @@ class Tts {
       abort.signal.addEventListener("abort", onAbort, { once: true });
       audio.onended = () => finish(resolve);
       audio.onerror = () => finish(() => reject(new Error("Couldn't play the generated audio.")));
-      void audio.play().catch((e) => finish(() => reject(e)));
+      if (!this.paused) void audio.play().catch((e) => finish(() => reject(e)));
     });
   }
 
   pause() {
+    this.paused = true;
     if (this.audio) this.audio.pause();
     else if (this.supported) window.speechSynthesis.pause();
   }
   resume() {
+    this.paused = false;
     if (this.audio) void this.audio.play();
     else if (this.supported) window.speechSynthesis.resume();
   }
   stop() {
+    this.paused = false;
     this.fetchAbort?.abort();
     this.fetchAbort = null;
     this.cleanupAudio();

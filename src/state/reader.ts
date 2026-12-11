@@ -48,6 +48,8 @@ interface ReaderState {
   ttsPlaying: boolean;
   ttsPaused: boolean;
   ttsWord: TtsWord | null;
+  /** Last read-aloud failure, shown in the playback bar until dismissed. */
+  ttsError: string | null;
   panel: Panel | null;
   /** Prefill (or auto-submit) for the chat composer from a quick action. */
   chatPrefill: { text: string; autoSubmit?: boolean; newChat?: boolean; passage?: string } | null;
@@ -61,6 +63,7 @@ interface ReaderState {
   setTts: (blockId: string | null, playing: boolean) => void;
   setTtsPaused: (paused: boolean) => void;
   setTtsWord: (word: TtsWord | null) => void;
+  setTtsError: (error: string | null) => void;
   setPanel: (p: Panel | null) => void;
   openChatWith: (text: string, options?: { autoSubmit?: boolean; newChat?: boolean; passage?: string }) => void;
   consumeChatPrefill: () => { text: string; autoSubmit?: boolean; newChat?: boolean; passage?: string } | null;
@@ -79,6 +82,7 @@ export const useReader = create<ReaderState>((set, get) => ({
   ttsPlaying: false,
   ttsPaused: false,
   ttsWord: null,
+  ttsError: null,
   panel: null,
   chatPrefill: null,
 
@@ -121,6 +125,7 @@ export const useReader = create<ReaderState>((set, get) => ({
   setTts: (blockId, playing) => set({ ttsBlockId: blockId, ttsPlaying: playing }),
   setTtsPaused: (paused) => set({ ttsPaused: paused }),
   setTtsWord: (word) => set({ ttsWord: word }),
+  setTtsError: (error) => set({ ttsError: error }),
   setPanel: (p) => set({ panel: p }),
   openChatWith: (text, options) =>
     set({ chatPrefill: { text, autoSubmit: options?.autoSubmit, newChat: options?.newChat, passage: options?.passage }, panel: "chat", active: null }),

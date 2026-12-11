@@ -17,11 +17,14 @@ let gen = 0;
 let queue: Segment[] = [];
 let index = 0;
 let rate: number | undefined;
+// Set when the OpenAI voice fails; the rest of this read uses the browser voice.
+let useBrowserVoice = false;
 
 function options(): SpeakOptions {
   const s = useSettings.getState();
   const language = useReader.getState().book?.language ?? "";
-  const base = speakOptionsFor(language, s);
+  let base = speakOptionsFor(language, s);
+  if (useBrowserVoice) base = { ...base, engine: "browser" };
   return rate ? { ...base, rate } : base;
 }
 
@@ -30,6 +33,34 @@ function clearState() {
   r.setTts(null, false);
   r.setTtsPaused(false);
   r.setTtsWord(null);
+}
+
+function beginRead() {
+  useBrowserVoice = false;
+  useReader.getState().setTtsError(null);
+  setMediaSession(true);
+}
+
+// Route headphone / OS media keys through our pause/resume so the playback
+// bar stays in sync with what is actually playing.
+function setMediaSession(active: boolean) {
+  if (!("mediaSession" in navigator)) return;
+  const ms = navigator.mediaSession;
+  const actions: [MediaSessionAction, MediaSessionActionHandler | null][] = [
+    ["play", active ? () => resumeReadAloud() : null],
+    ["pause", active ? () => pauseReadAloud() : null],
+    ["stop", active ? () => stopReadAloud() : null],
+  ];
+  for (const [action, handler] of actions) {
+    try {
+      ms.setActionHandler(action, handler);
+    } catch {
+      /* action not supported by this browser */
+    }
+  }
+  const book = useReader.getState().book;
+  ms.metadata = active && book ? new MediaMetadata({ title: book.title, artist: book.author ?? "" }) : null;
+  ms.playbackState = active ? "playing" : "none";
 }
 
 /** Read the current section aloud from `fromBlock` (default: reading position). */
@@ -53,6 +84,7 @@ export function startReadThrough(fromBlock?: number) {
   rate = undefined;
   index = 0;
   const myGen = ++gen;
+  beginRead();
   useReader.getState().setTts(queue[0].id, true);
   playCurrent(myGen);
 }
@@ -81,6 +113,7 @@ export function speakSelection(sel: ActiveSelection) {
   queue = [];
   rate = undefined;
   const myGen = ++gen;
+  beginRead();
   const seg: Segment = { id: block?.id ?? "selection", text: sel.text, offset: sel.start };
   if (block) useReader.getState().setTts(block.id, true);
   else useReader.getState().setTts(null, true);
@@ -104,20 +137,34 @@ function speak(segments: Segment[], myGen: number, onDone: () => void) {
         chars,
       }),
     onEnd: onDone,
-    onError: () => {
-      if (myGen === gen) stopReadAloud();
+    onError: (message) => {
+      if (myGen !== gen) return;
+      const r = useReader.getState();
+      if (options().engine === "openai") {
+        useBrowserVoice = true;
+        r.setTtsError(`${message} — using the browser voice instead.`);
+        r.setTtsPaused(false);
+        speak(segments, myGen, onDone);
+        return;
+      }
+      stopReadAloud();
+      r.setTtsError(`Read aloud failed: ${message}`);
     },
   });
 }
 
 export function pauseReadAloud() {
+  if (!useReader.getState().ttsPlaying) return;
   tts.pause();
   useReader.getState().setTtsPaused(true);
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
 }
 
 export function resumeReadAloud() {
+  if (!useReader.getState().ttsPlaying) return;
   tts.resume();
   useReader.getState().setTtsPaused(false);
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
 }
 
 export function stopReadAloud() {
@@ -126,4 +173,5 @@ export function stopReadAloud() {
   index = 0;
   tts.stop();
   clearState();
+  setMediaSession(false);
 }

@@ -33,5 +33,19 @@ export async function ensureOk(res: Response, provider: string): Promise<void> {
       : " Try again shortly.";
     throw new Error(`${provider} rate limit reached.${retryHint}`);
   }
-  throw new Error(`${provider} error (HTTP ${res.status}): ${detail.slice(0, 300)}`);
+  throw new Error(`${provider} error (HTTP ${res.status}): ${errorMessage(detail)}`);
+}
+
+// Pull the human-readable message out of a JSON error body (OpenAI/Claude use
+// `{error:{message}}`; Gemini wraps that in an array). Falls back to raw text.
+function errorMessage(detail: string): string {
+  try {
+    const body = JSON.parse(detail);
+    const err = (Array.isArray(body) ? body[0] : body)?.error;
+    const msg = typeof err === "string" ? err : err?.message;
+    if (typeof msg === "string" && msg) return msg;
+  } catch {
+    /* not JSON */
+  }
+  return detail.slice(0, 300);
 }

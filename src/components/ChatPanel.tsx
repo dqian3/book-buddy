@@ -68,7 +68,11 @@ export function ChatPanel() {
 
   const send = async (text: string) => {
     const userText = text.trim();
-    if (!userText || busy) return;
+    if (!userText) return;
+    if (busy) {
+      addMessage(book.id, { role: "assistant", content: "⚠️ Still answering the previous question — stop it or wait, then try again.", error: true });
+      return;
+    }
     setInput("");
 
     // Conversation history we send to the model — only finalized text turns.
@@ -175,7 +179,8 @@ export function ChatPanel() {
         agentMessages.push({ role: "user", content: resultParts });
       }
 
-      updateMessage(book.id, asstId, { content: visible, pending: false });
+      if (visible) updateMessage(book.id, asstId, { content: visible, pending: false });
+      else updateMessage(book.id, asstId, { content: `⚠️ ${provider.label} returned an empty response.`, pending: false, error: true });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       const aborted = msg.includes("abort");

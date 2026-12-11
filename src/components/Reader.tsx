@@ -865,6 +865,17 @@ function TtsCursor({
 }) {
   const word = useReader((s) => s.ttsWord);
   const [boxes, setBoxes] = useState<{ top: number; left: number; width: number; height: number }[]>([]);
+  // Bumped when the track resizes (e.g. a side panel opens), since the text
+  // reflows and the word moves without `word` changing.
+  const [layoutTick, setLayoutTick] = useState(0);
+
+  useEffect(() => {
+    const t = trackRef.current;
+    if (!t) return;
+    const ro = new ResizeObserver(() => setLayoutTick((n) => n + 1));
+    ro.observe(t);
+    return () => ro.disconnect();
+  }, [trackRef]);
 
   useLayoutEffect(() => {
     const el = word ? blockEls.current.get(word.blockId) : null;
@@ -876,7 +887,7 @@ function TtsCursor({
     const rects = rectsForRange(el, word.start, word.end).filter((r) => r.width > 0);
     const tr = t.getBoundingClientRect();
     setBoxes(rects.map((r) => ({ top: r.top - tr.top, left: r.left - tr.left, width: r.width, height: r.height })));
-  }, [word, blockEls, trackRef]);
+  }, [word, blockEls, trackRef, layoutTick]);
 
   if (!boxes.length) return null;
   return (
